@@ -183,8 +183,7 @@ Invece di affidarsi a un gigantesco meccanismo monolitico che alloca in memoria 
 #note(title: "Relazione tra Word2Vec e SVD (PMI)")[
   Gli studiosi hanno poi analizzato Word2Vec (nato nel 2013, compreso matematicamente nel 2014) e capito che, implicitamente, la rete sta eseguendo la stessa identica fattorizzazione della matrice originale (*Pointwise Mutual Information Matrix*, PMI) che facevamo prima:
   $ "PMI"(x, y) = log (p(x, y)) / (p(x) p(y)) $
-  La PMI misura in scala logaritmica quante volte più spesso del caso $x$ e $y$ compaiono vicine ($> 0$ si attraggono, $0$ indipendenti, $< 0$ si evitano). Il prodotto scalare dei vettori di Word2Vec approssima $"PMI"(x, y)$ meno il logaritmo del numero di esempi negativi per coppia.
-  Insomma, la rete calcola in modo fluido la classica moltiplicazione "matrice alta e magra" per "matrice bassa e piatta" senza dover mai avere in memoria la gigantesca matrice originaria nel mezzo (e la SVD diretta delle PMI, azzerando i valori negativi, dà risultati simili).
+  La PMI misura in scala logaritmica quante volte $x$ e $y$ compaiono vicine rispetto a quanto spesso comparirebbero insieme per puro caso.  Insomma, la rete calcola in modo fluido la classica moltiplicazione "matrice alta e magra" per "matrice bassa e piatta" senza dover mai avere in memoria la gigantesca matrice originaria nel mezzo (e la SVD diretta delle PMI, azzerando i valori negativi, dà risultati simili).
 ]
 
 == Analogie Vettoriali
