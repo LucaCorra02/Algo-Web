@@ -12,7 +12,7 @@ Ci sono due modi principali per farlo:
 
 L'idea di fondo è sempre la stessa: ogni nuovo simbolo fa crescere il costo in modo proporzionale alla sua rarità.
 
-= Codifica aritmetica
+= Codifica aritmetica (Non in esame)
 
 Il problema classico della codifica di sorgente (come il codice di Huffman) assegna a ciascun simbolo un *numero intero di bit*. Questo approccio impedisce di rappresentare un singolo simbolo con meno di un bit (ad esempio, un simbolo con probabilità $p > 0.5$ richiederebbe teoricamente $log_2 p < 1$ bit, ma Huffman è costretto ad assegnargli almeno $1$ bit).
 
@@ -283,7 +283,7 @@ Il decoder parte dal valore trasmesso e applica la stessa logica usata dal codif
   La codifica aritmetica si presta molto bene a essere usata in modo *adattivo*: se *non si conosce a priori la distribuzione dei simboli*, codificatore e decodificatore possono partire da una distribuzione uniforme (equiprobabile) e aggiornare i conteggi delle frequenze man mano che codificano e decodificano i simboli in ordine. Poiché procedono nella stessa direzione, rimangono perfettamente sincronizzati senza bisogno di trasmettere in anticipo la distribuzione di probabilità.
 ]
 
-= Sistemi di numerazione asimmetrica (ANS)
+= Sistemi di numerazione asimmetrica (ANS) (Non in esame)
 
 I *Sistemi di Numerazione Asimmetrica (ANS)* :
 - garantiscono una *velocità di decodifica confrontabile o superiore a un codice di Huffman*;
