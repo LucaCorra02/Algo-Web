@@ -6,13 +6,14 @@
   subtitle: "Unimi - Master's Degree in Computer Science",
   authors: (
     ("Luca Corradini", "LucaCorra02"),
-    ("Giacomo comitani", "ComitaniGiacomo"),
+    ("Giacomo Comitani", "ComitaniGiacomo"),
+    ("Alberto Ferrari", "albitrix"),
   ),
-  lang: "en", // or "it", IMPORTANT!
+  lang: "it", // or "en", IMPORTANT!
 
   // --- Optional, uncomment to change
   repo-url: "https://github.com/LucaCorra02/Algo-Web",
-  course-url: "https://university/professor/course",
+  course-url: "https://vigna.di.unimi.it/algoweb/",
   year: "2026-27",
   lecturer: "Sebastiano Vigna",
   // date: datetime.today(),
@@ -63,4 +64,7 @@
 #include "chapters/L18.typ"
 #include "chapters/L19.typ"
 #include "chapters/L20.typ"
+#include "chapters/L21.typ"
 #include "chapters/L22.typ"
+#include "chapters/L23.typ"
+#include "chapters/L24.typ"
