@@ -66,3 +66,4 @@
 #include "chapters/L20.typ"
 #include "chapters/L21.typ"
 #include "chapters/L23.typ"
+#include "chapters/L24.typ"
