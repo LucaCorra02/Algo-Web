@@ -33,15 +33,30 @@ In pratica lavoreremo quasi sempre con la *distanza euclidea al quadrato* $||q -
 
 == Perché gli alberi falliscono in alta dimensione
 
-In 2 o 3 dimensioni il problema si risolve in modo esatto usando *alberi $k$-dimensionali* (*kd-tree*), che permettono di scartare in blocco una regione dello spazio appena si verifica che è sicuramente lontana dall'interrogazione. Questo funziona perché in bassa dimensione un piccolo intorno della query contiene una parte apprezzabile dei punti.
+Le strutture ad albero (kd-tree, ball tree, R-tree) funzionano bene in dimensione bassa: ogni nodo divide lo spazio e la ricerca può *potare* interi sottoalberi che non possono contenere il vicino più prossimo. In alta dimensione, però, questa strategia perde efficacia.
 
-#warning(title: "Maledizione della dimensionalità")[
-  In alta dimensione l'approccio ad albero crolla: la sfera inscritta nel cubo $[-1, 1]^d$ ne occupa una frazione di volume che tende rapidamente a $0$ — il *$79%$ per $d = 2$*, lo *$0.25%$ per $d = 10$*, e appena *$2.5 dot 10^(-8)$ per $d = 20$*. Quasi tutto il volume sta negli "angoli", lontano dal centro: un piccolo intorno dell'interrogazione resta quasi vuoto e tutti i punti finiscono a distanze simili tra loro. Già per $d >= 20$ un albero non riesce più a scartare regioni e finisce per visitare quasi tutti i punti.
+Il motivo è che in alta dimensionalità i punti tendono a essere tutti approssimativamente alla stessa distanza gli uni dagli altri:
+la sfera inscritta nel cubo $[-1, 1]^d$ occupa una frazione di volume che tende rapidamente a $0$ — il *$79%$ per $d = 2$*, lo *$0.25%$ per $d = 10$*, e appena *$2.5 dot 10^(-8)$ per $d = 20$*.
+Quasi tutti i punti stanno sparsi negli "angoli", lontano dal centro e tra loro: un piccolo intorno dell'interrogazione resta quasi vuoto e tutti i punti finiscono a distanze simili tra loro.
+
+Di conseguenza i criteri di potatura diventano sempre meno selettivi: per non perdere il vero vicino l'albero finisce per visitare quasi tutti i nodi, pagando in più l'overhead della struttura.
+
+#note(title: "Quando gli alberi restano utili")[
+  Gli alberi non sono inutili in assoluto: restano una scelta eccellente per $D$ piccola (tipicamente fino a qualche decina di dimensioni), per dati con struttura geometrica forte o quando serve una ricerca *esatta*.
 ]
 
-Poiché gli alberi esatti non funzionano, *rinunciamo all'esattezza* (ricerca approssimata) e adottiamo come misura di qualità il *richiamo* (*recall*):
-$ "richiamo@"t = (|R ∩ R^*|) / t $
-dove $R$ sono i $t$ risultati restituiti e $R^*$ i veri $t$ vicini (es. 9 veri vicini su 10 significa $"richiamo@10" = 0.9$). Tutti i metodi che vedremo hanno parametri che spostano il compromesso tra tre grandezze: *richiamo, velocità e memoria*.
+Per questo motivo le tecniche moderne preferiscono altre strade: partizionare lo spazio in celle, comprimere i vettori, oppure navigare un grafo di prossimità. Sono tutte strategie *approssimate*, ma scalano a collezioni di miliardi di elementi.
+
+
+== Ricerca approssimata e richiamo
+
+Poiché gli alberi esatti non funzionano, si utilizza la ricerca approssimata dei vicini (*Approximate Nearest Neighbor*, ANN) accettando di non restituire sempre i veri $k$ vicini, in cambio di una drastica riduzione del tempo e della memoria. La qualità si misura con il *richiamo*:
+
+$ "recall@k" = frac(|A_k inter R_k|, k). $
+
+dove $R_k$ l'insieme dei veri $k$ vicini più prossimi e $A_k$ l'insieme restituito dal sistema, con $|A_k| = k$.
+
+Tutti i metodi che vedremo hanno parametri che spostano il compromesso tra tre grandezze: *richiamo, velocità e memoria*.
 
 Esistono tre grandi famiglie di metodi (che i sistemi reali combinano fra loro):
 - *Partizionare:* dividere lo spazio in celle e guardare solo le celle vicine all'interrogazione (*IVF*, *inverted file*, l'equivalente dell'indice inverso).
@@ -50,19 +65,29 @@ Esistono tre grandi famiglie di metodi (che i sistemi reali combinano fra loro):
 
 == Quantizzazione e Partizionamento (IVF)
 
-L'idea della *quantizzazione* consiste nel sostituire ogni vettore $x$ con un rappresentante vicino. Fissiamo $k$ vettori $c_0, dots, c_(k-1) in RR^d$, detti *centroidi*, che insieme formano il *dizionario* (*codebook*): il quantizzatore sostituisce $x$ con il centroide più vicino $hat(x)$, memorizzandone solo l'indice in $lg k$ bit (es. con $k = 256$ basta $1$ byte per vettore invece di $4 d$ byte).
-I punti più vicini a uno stesso centroide formano la sua *cella di Voronoi*: tutti gli elementi nella cella vengono rappresentati dallo stesso indice, con una perdita di precisione perché si usano le coordinate del centroide.
+L'idea della *quantizzazione* consiste nel sostituire ogni vettore $x$ con un rappresentante vicino. Fissiamo $k$ vettori $c_0, dots, c_(k-1) in RR^d$, detti *centroidi*, che insieme formano il *dizionario* (*codebook*). 
 
-La qualità si misura tramite l'*errore di quantizzazione*, ovvero il valore atteso della distanza al quadrato tra il vettore originale e il suo rappresentante:
-$ xi = bb(E)[||x - hat(x)||^2] $
+Il quantizzatore sostituisce ogni vettore $x$ con il centroide più vicino $hat(x)$: per memorizzare $x$ basta l'indice $i(x)$, che occupa $ceil(log_2 K)$ bit (es. con $k = 256$ basta $1$ byte per vettore invece di $4 d$ byte).
 
-Come scegliamo i centroidi che rendono minimo $xi$ sui nostri dati? Tramite *$k$-means* (*algoritmo di Lloyd*, dove $k$ è il numero di centroidi scelto dall'utente):
+I punti più vicini a uno stesso centroide formano la sua *cella di Voronoi*: tutti gli elementi nella cella vengono rappresentati dallo stesso indice (con perdita di precisione perché si usano le coordinate del centroide). 
+
+La qualità si misura tramite l'*errore di quantizzazione*:
+
+$ E(x) = norm(hat(x) - x)^2 = norm(Q(x) - x)^2, $
+
+e l'errore medio su tutta la collezione è la media degli $E(x_i)$.
+
+Come scegliamo i centroidi che rendono minimo $E(x)$ sui nostri dati? 
+
+Tramite *$k$-means* (*algoritmo di Lloyd*, dove $k$ è il numero di centroidi scelto dall'utente):
 1. Si parte da $k$ centroidi scelti a caso fra i dati.
 2. *Assegna:* ogni punto va al centroide più vicino (nella sua cella di Voronoi).
 3. *Aggiorna:* ogni centroide si sposta nella media dei punti che gli sono stati assegnati.
-4. Si iterano i due passi: nessuno dei due può far crescere l'errore, quindi in poche iterazioni ci si ferma in un punto fisso (in generale solo un *minimo locale*). Il costo di un'iterazione è $O(N k d)$.
+4. Si iterano i due passi: nessuno dei due può far crescere l'errore, quindi in poche iterazioni ci si ferma in un punto fisso (in generale solo un *minimo locale*). 
+Il costo di un'iterazione è $O(N k d)$.
 
-Una volta trovati $n_"list"$ centroidi con $k$-means, possiamo usarli anche per *partizionare* lo spazio: per ogni cella si mantiene la lista dei suoi vettori (una lista invertita, da cui *IVF*). Quando arriva un'interrogazione $q$, la si confronta con gli $n_"list"$ centroidi e si enumerano i vettori soltanto nelle $n_"probe"$ celle più vicine (es. con $N = 10^6$, $n_"list" = 1000$ e $n_"probe" = 10$ si calcolano circa $11 thin 000$ distanze invece di un milione), riducendo drasticamente i confronti necessari.
+Una volta trovati $n_"list"$ centroidi con $k$-means, possiamo usarli anche per *partizionare* lo spazio: per ogni cella si mantiene la lista dei suoi vettori (una lista invertita, da cui *IVF* - *Inverted file*). 
+Quando arriva un'interrogazione $q$, la si confronta con gli $n_"list"$ centroidi e si enumerano i vettori soltanto nelle $n_"probe"$ celle più vicine (es. con $N = 10^6$, $n_"list" = 1000$ e $n_"probe" = 10$ si calcolano circa $11 thin 000$ distanze invece di un milione), riducendo drasticamente i confronti necessari.
 
 #align(center)[
   #image("/assets/ivf_voronoi.png", width: 50%)
@@ -73,7 +98,7 @@ Una volta trovati $n_"list"$ centroidi con $k$-means, possiamo usarli anche per 
   Questo partizionamento può introdurre errori: il vero vicino più prossimo di $q$ potrebbe trovarsi appena oltre il confine, in una cella di Voronoi che non viene visitata.
 ]
 
-== Quantizzazione dei Prodotti (Product Quantization, PQ)
+== Quantizzazione dei Prodotti (Product Quantization, PQ) - Non in esame
 
 Torniamo alla *compressione*. Con $b$ bit per vettore possiamo distinguere $k = 2^b$ centroidi. Un solo byte ($k = 256$) è però troppo poco in alta dimensione (es. in $RR^(128)$ l'errore è enorme): per un errore accettabile servono codici da almeno $64$ bit, cioè $k = 2^(64) approx 1.8 dot 10^(19)$ centroidi — del tutto impossibile da memorizzare, addestrare con $k$-means o interrogare. Serve quindi un modo per avere moltissimi centroidi descrivendone pochissimi.
 
@@ -86,8 +111,8 @@ $ hat(x) = (cal(C)_0 [i_x^((0))], dots, cal(C)_(m-1) [i_x^((m-1))]) $
 
 #informally(title: "Il dizionario implicito a griglia")[
   Combinando i centroidi di ogni blocco in tutti i modi possibili otteniamo il *prodotto cartesiano* $cal(C)_0 times dots times cal(C)_(m-1)$, pari a $k^m$ centroidi impliciti:
-- In dimensione $d = 2$ con $m = 2$ blocchi e $k = 4$ valori per asse, otteniamo $4 times 4 = 16$ centroidi memorizzandone solo $4 + 4 = 8$.
-- In un caso reale ($d = 128$, $m = 8$ blocchi da $16$ coordinate, $k = 256$): ogni vettore occupa appena *$8$ byte invece di $512$*, e genera $256^8 = 2^(64)$ centroidi impliciti memorizzando solo $m dot k$ sottovettori di $d / m$ numeri, cioè $k d$ numeri in tutto (appena $128$ KB).
+  - In dimensione $d = 2$ con $m = 2$ blocchi e $k = 4$ valori per asse, otteniamo $4 times 4 = 16$ centroidi memorizzandone solo $4 + 4 = 8$.
+  - In un caso reale ($d = 128$, $m = 8$ blocchi da $16$ coordinate, $k = 256$): ogni vettore occupa appena *$8$ byte invece di $512$*, e genera $256^8 = 2^(64)$ centroidi impliciti memorizzando solo $m dot k$ sottovettori di $d / m$ numeri, cioè $k d$ numeri in tutto (appena $128$ KB).
 ]
 
 #align(center)[
@@ -97,7 +122,7 @@ $ hat(x) = (cal(C)_0 [i_x^((0))], dots, cal(C)_(m-1) [i_x^((m-1))]) $
 *Addestramento, codifica ed errore:*
 - *Addestramento:* $m$ esecuzioni indipendenti di $k$-means su sottovettori di dimensione $d/m$; il costo per iterazione è $m dot O(N k d / m) = O(N k d)$ (lo stesso di un solo $k$-means con $k$ centroidi).
 - *Codifica:* per ogni blocco si cerca il centroide più vicino fra $k$, con costo totale $O(k d)$ per vettore.
-- *Errore:* poiché il quadrato della distanza si spezza nei blocchi, l'errore totale è semplicemente la somma degli errori nei singoli sottospazi: $xi = sum_(j < m) xi_j$.
+- *Errore:* poiché il quadrato della distanza si spezza nei blocchi, l'errore totale è semplicemente la somma degli errori nei singoli sottospazi: $E = sum_(j < m) E(j)$.
 - *Taratura:* tipicamente si sceglie $k = 256$ ($1$ byte per indice); aumentare $m$ riduce l'errore al prezzo di più byte per vettore, tarando i parametri sperimentalmente sul richiamo.
 
 #warning(title: "Vincolo di griglia e perdita di correlazione")[
@@ -134,8 +159,8 @@ All'arrivo di un'interrogazione $q$ procediamo quindi così:
 1. *Spezza $q$* nei suoi $m$ blocchi $q^((0)), dots, q^((m-1))$.
 2. *Costruisci la tabella delle distanze $T$ ($m times k$):* calcola $T_j [i] = ||q^((j)) - cal(C)_j [i]||^2$ per ogni blocco $j$ e ogni centroide $i$. Costa $m k$ distanze in dimensione $d/m$, cioè $O(k d)$ *una sola volta per interrogazione*, indipendentemente dal numero di candidati. Con $d = 128, m = 8, k = 256$ la tabella ha solo $2048$ numeri ($8$ KB) e sta interamente nella *cache L1* del processore.
 3. *Valuta i codici del database:* per ogni codice $(i_x^((0)), dots, i_x^((m-1)))$ non serve più alcun prodotto scalare: bastano *$m$ letture in tabella (table lookup) e $m$ somme*:
-   $ ||q - hat(x)||^2 = sum_(j < m) T_j [i_x^((j))] $
-   Con $m = 8$, si leggono appena $8$ byte invece di $512$, con costo proporzionale al numero di blocchi $m$.
+  $ ||q - hat(x)||^2 = sum_(j < m) T_j [i_x^((j))] $
+  Con $m = 8$, si leggono appena $8$ byte invece di $512$, con costo proporzionale al numero di blocchi $m$.
 4. *Seleziona e riordina:* si tengono i migliori candidati tramite una *coda di priorità*. Per compensare eventuali scambi d'ordine tra vettori quasi equidistanti, si recuperano più candidati del necessario e si rileggono i loro vettori esatti (anche da disco) per riordinarli (*re-ranking*).
 
 #align(center)[
@@ -153,7 +178,7 @@ All'arrivo di un'interrogazione $q$ procediamo quindi così:
   A tempo di interrogazione si eseguono gli ADC solo nelle $n_"probe"$ celle più vicine; attenzione però che *la tabella $T$ va ricalcolata per ogni cella visitata*, poiché cambia il residuo dell'interrogazione $q - c$. Questa combinazione è il celebre indice `IndexIVFPQ` della libreria FAISS.
 ]
 
-== Navigazione su Grafi (HNSW)
+== Navigazione su Grafi (HNSW) - Non in esame
 
 Un'idea diversa rispetto al partizionamento spaziale è cercare camminando su un grafo (*grafo di prossimità*): invece di dividere lo spazio in celle, si costruisce prima e si memorizza un grafo con un nodo per vettore e un arco tra vettori vicini.
 
@@ -172,7 +197,7 @@ Serve quindi un *grafo sparso con grado limitato* in cui la ricerca greedy funzi
 Un modo semplice per costruirli (*Navigable Small World*, NSW) è inserire i vettori uno alla volta in ordine casuale, cercando ogni nuovo vettore nel grafo costruito fin lì e collegandolo ai suoi vicini più prossimi: all'inizio i nodi sono pochi e lontani (si creano archi molto lunghi), poi man mano che il grafo si riempie si aggiungono archi sempre più corti, generando naturalmente archi di tutte le scale.
 *Problema:* i primi nodi inseriti accumulano moltissimi archi e il numero di passi cresce come una potenza di $log N$, mentre noi vogliamo $O(log N)$, usando archi lunghi solo all'inizio della ricerca e archi corti alla fine.
 
-=== HNSW (Hierarchical Navigable Small World)
+=== HNSW (Hierarchical Navigable Small World) - Non in esame
 
 La soluzione applica ai grafi l'idea delle *liste a salti* (*skip list*, dove livelli superiori contengono un sottoinsieme casuale degli elementi del livello sottostante per fare salti lunghi in alto e rifinitura in basso in $O(log N)$ passi attesi):
 - *Livello 0:* contiene tutti i vettori collegati in un grafo di prossimità di grado al più $2 M$.
@@ -206,17 +231,17 @@ Per scegliere gli $M$ vicini fra i candidati non conviene prendere banalmente i 
 - In pratica il costo di interrogazione cresce come $O(log N)$.
 
 #warning(title: "Limiti pratici di HNSW")[
-- *Memoria:* tutto deve stare in RAM (sia i vettori sia il grafo).
-- *Cancellazioni:* eliminare nodi è complicato; si marcano con delle *lapidi* (*tombstones*) e si ricostruisce l'indice periodicamente.
-- *Ricerche filtrate:* con filtri sui metadati (es. _"prezzo sotto i 100 euro"_), se molti nodi vengono esclusi la ricerca greedy si blocca e il richiamo crolla.
-- *Costruzione lenta:* ogni inserimento richiede una ricerca nel grafo.
+  - *Memoria:* tutto deve stare in RAM (sia i vettori sia il grafo).
+  - *Cancellazioni:* eliminare nodi è complicato; si marcano con delle *lapidi* (*tombstones*) e si ricostruisce l'indice periodicamente.
+  - *Ricerche filtrate:* con filtri sui metadati (es. _"prezzo sotto i 100 euro"_), se molti nodi vengono esclusi la ricerca greedy si blocca e il richiamo crolla.
+  - *Costruzione lenta:* ogni inserimento richiede una ricerca nel grafo.
 ]
 
 #note(title: "Mettere insieme le idee e sistemi reali")[
   *Partizionare, comprimere, navigare:* PQ da sola guarda tutti i vettori, mentre HNSW da solo usa molta RAM. Nella pratica le tecniche si combinano:
-- *HNSW + PQ:* si naviga il grafo usando distanze PQ compatte, poi si riordinano i migliori candidati con i vettori esatti.
-- *DiskANN:* mantiene grafo e vettori esatti su SSD, tenendo solo i codici PQ in RAM per guidare la navigazione.
-- *Come scegliere:* con poca memoria e miliardi di vettori convengono *IVF + PQ* o *DiskANN*; con memoria sufficiente e necessità di richiamo alto conviene *HNSW*.
-  
-  Sistemi e librerie reali che implementano queste tecniche: *FAISS*, *hnswlib*, *ScaNN*, *Lucene / Elasticsearch*, *pgvector*, *Qdrant*.
+  - *HNSW + PQ:* si naviga il grafo usando distanze PQ compatte, poi si riordinano i migliori candidati con i vettori esatti.
+  - *DiskANN:* mantiene grafo e vettori esatti su SSD, tenendo solo i codici PQ in RAM per guidare la navigazione.
+  - *Come scegliere:* con poca memoria e miliardi di vettori convengono *IVF + PQ* o *DiskANN*; con memoria sufficiente e necessità di richiamo alto conviene *HNSW*.
+
+    Sistemi e librerie reali che implementano queste tecniche: *FAISS*, *hnswlib*, *ScaNN*, *Lucene / Elasticsearch*, *pgvector*, *Qdrant*.
 ]
